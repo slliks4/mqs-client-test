@@ -1,0 +1,174 @@
+.discord-callback {
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+    background:
+        radial-gradient(
+            circle at top,
+            rgba(88, 101, 242, 0.12),
+            transparent 35rem
+        ),
+        #f7f8fb;
+}
+
+.discord-callback__card {
+    width: min(100%, 30rem);
+    padding: 2.5rem;
+    text-align: center;
+    background: #ffffff;
+    border: 1px solid #e7e9ef;
+    border-radius: 1.25rem;
+    box-shadow:
+        0 1.25rem 3rem rgba(20, 24, 40, 0.08),
+        0 0.25rem 0.75rem rgba(20, 24, 40, 0.04);
+}
+
+.discord-callback__discord-icon {
+    width: 4rem;
+    height: 4rem;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 1.5rem;
+    color: #ffffff;
+    font-size: 2rem;
+    background: #5865f2;
+    border-radius: 1rem;
+    box-shadow: 0 0.75rem 1.5rem rgba(88, 101, 242, 0.22);
+}
+
+.discord-callback__title {
+    margin: 0;
+    color: #171923;
+    font-size: clamp(1.5rem, 4vw, 1.9rem);
+    line-height: 1.2;
+}
+
+.discord-callback__description {
+    max-width: 24rem;
+    margin: 0.85rem auto 0;
+    color: #667085;
+    font-size: 0.95rem;
+    line-height: 1.65;
+}
+
+.discord-callback__status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.65rem;
+    margin-top: 1.75rem;
+    padding: 0.75rem 1rem;
+    color: #475467;
+    font-size: 0.9rem;
+    font-weight: 500;
+    background: #f7f8fa;
+    border-radius: 999px;
+}
+
+.discord-callback__spinner {
+    color: #5865f2;
+    font-size: 1.1rem;
+    animation: discord-callback-spin 0.85s linear infinite;
+}
+
+.discord-callback__error-icon {
+    width: 3.25rem;
+    height: 3.25rem;
+    display: grid;
+    place-items: center;
+    margin: 1.5rem auto 1rem;
+    color: #d92d20;
+    font-size: 1.75rem;
+    background: #fef3f2;
+    border-radius: 50%;
+}
+
+.discord-callback__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: 1.75rem;
+}
+
+.discord-callback__button {
+    min-height: 2.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    padding: 0.75rem 1rem;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid transparent;
+    border-radius: 0.7rem;
+    cursor: pointer;
+    transition:
+        transform 150ms ease,
+        background-color 150ms ease,
+        border-color 150ms ease,
+        box-shadow 150ms ease;
+}
+
+.discord-callback__button:hover {
+    transform: translateY(-1px);
+}
+
+.discord-callback__button:focus-visible {
+    outline: 3px solid rgba(88, 101, 242, 0.25);
+    outline-offset: 2px;
+}
+
+.discord-callback__button--primary {
+    color: #ffffff;
+    background: #5865f2;
+    box-shadow: 0 0.45rem 1rem rgba(88, 101, 242, 0.18);
+}
+
+.discord-callback__button--primary:hover {
+    background: #4752c4;
+}
+
+.discord-callback__button--secondary {
+    color: #344054;
+    background: #ffffff;
+    border-color: #d0d5dd;
+}
+
+.discord-callback__button--secondary:hover {
+    background: #f9fafb;
+    border-color: #b8bec9;
+}
+
+@keyframes discord-callback-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-width: 30rem) {
+    .discord-callback {
+        padding: 1rem;
+    }
+
+    .discord-callback__card {
+        padding: 2rem 1.25rem;
+        border-radius: 1rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .discord-callback__spinner {
+        animation-duration: 1.8s;
+    }
+
+    .discord-callback__button {
+        transition: none;
+    }
+
+    .discord-callback__button:hover {
+        transform: none;
+    }
+}
