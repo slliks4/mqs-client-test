@@ -12,71 +12,69 @@ import { ENV } from "../config/env";
 
 import "./DiscordCallbackPage.css";
 
-interface ApiResponse<T> {
-    success: boolean;
-    data: T | null;
-    message?: string;
+
+interface DiscordCallbackResponse {
+    registration_token: string;
 }
 
-interface DiscordRegisterSession {
-    registration_code: string;
-    expires_at?: string;
+
+interface FastAPIErrorResponse {
+    detail?: unknown;
 }
+
 
 type DiscordCallbackState =
     | {
-        status: "pending";
-    }
+          status: "pending";
+      }
     | {
-        status: "error";
-        message: string;
-    };
+          status: "error";
+          message: string;
+      };
+
 
 /**
- * React Strict Mode can run effects twice during development.
+ * React StrictMode may run effects twice during development.
  *
- * Because a Discord authorization code should only be exchanged once,
- * this cache prevents two requests from being created for the same code.
+ * A Discord authorization code should only be exchanged once,
+ * so reuse the same request for the same code.
  */
-const registerSessionRequests = new Map<
+const callbackRequests = new Map<
     string,
-    Promise<DiscordRegisterSession>
+    Promise<DiscordCallbackResponse>
 >();
 
-function isDiscordRegisterSession(
+
+function isDiscordCallbackResponse(
     value: unknown
-): value is DiscordRegisterSession {
-    if (typeof value !== "object" || value === null) {
+): value is DiscordCallbackResponse {
+    if (
+        typeof value !== "object" ||
+        value === null
+    ) {
         return false;
     }
 
     return (
-        "registration_code" in value &&
-        typeof value.registration_code === "string" &&
-        value.registration_code.length > 0
+        "registration_token" in value &&
+        typeof value.registration_token === "string" &&
+        value.registration_token.length > 0
     );
 }
 
+
 async function exchangeDiscordCode(
     code: string
-): Promise<DiscordRegisterSession> {
-    const existingRequest = registerSessionRequests.get(code);
+): Promise<DiscordCallbackResponse> {
+    const existingRequest = callbackRequests.get(code);
 
     if (existingRequest) {
         return existingRequest;
     }
 
     const request = (async () => {
-        const endpoint = `${ENV.BASE_URL}/auth/discord/register/`;
-
-        /*
-         * Discord expects the exact absolute redirect URI that was used
-         * when authorization started.
-         */
-        const redirectUri = new URL(
-            PATHS.DISCORD_CALLBACK,
-            window.location.origin
-        ).toString();
+        const endpoint =
+            `${ENV.BASE_URL}/auth/discord/callback`;
 
         const response = await fetch(endpoint, {
             method: "POST",
@@ -85,63 +83,130 @@ async function exchangeDiscordCode(
             },
             body: JSON.stringify({
                 code,
-                redirect_uri: redirectUri,
             }),
         });
 
-        const responseJson =
-            (await response.json()) as ApiResponse<unknown>;
+        if (!response.ok) {
+            let message =
+                "Discord registration could not be completed.";
 
-        if (!response.ok || !responseJson.success) {
+            try {
+                const errorResponse =
+                    (await response.json()) as FastAPIErrorResponse;
+
+                if (
+                    typeof errorResponse.detail === "string"
+                ) {
+                    message = errorResponse.detail;
+                }
+            } catch {
+                // Keep the default error message.
+            }
+
+            throw new Error(message);
+        }
+
+        const responseJson: unknown =
+            await response.json();
+
+        if (!isDiscordCallbackResponse(responseJson)) {
             throw new Error(
-                responseJson.message ||
-                "Discord registration could not be completed."
+                "The server returned an invalid registration token."
             );
         }
 
-        // if (!isDiscordRegisterSession(responseJson.data)) {
-        //     throw new Error(
-        //         "The server returned an invalid registration session."
-        //     );
-        // }
-        //
-
-        return responseJson.data;
+        return responseJson;
     })().catch((error: unknown) => {
         /*
-         * Remove failed requests so the retry button can create
-         * another request.
+         * If the request fails, remove it so another
+         * attempt is allowed.
          */
-        registerSessionRequests.delete(code);
+        callbackRequests.delete(code);
+
         throw error;
     });
 
-    // registerSessionRequests.set(code, request);
-    //
-    // return request;
+    callbackRequests.set(code, request);
+
+    return request;
 }
+
 
 export default function DiscordCallbackPage() {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
 
     const discordCode = searchParams.get("code");
+    const returnedState = searchParams.get("state");
+
+    /*
+     * Discord may return these instead of a code
+     * if authorization is denied or fails.
+     */
+    const discordError = searchParams.get("error");
+    const discordErrorDescription =
+        searchParams.get("error_description");
 
     const [callbackState, setCallbackState] =
         useState<DiscordCallbackState>({
             status: "pending",
         });
 
+
     useEffect(() => {
         let cancelled = false;
 
         async function initializeRegistration() {
+            /*
+             * Discord itself returned an OAuth error.
+             */
+            if (discordError) {
+                setCallbackState({
+                    status: "error",
+                    message:
+                        discordErrorDescription ||
+                        "Discord authorization was not completed.",
+                });
+
+                return;
+            }
+
+            /*
+             * A successful OAuth redirect must contain a code.
+             */
             if (!discordCode) {
                 setCallbackState({
                     status: "error",
                     message:
                         "Discord did not provide an authorization code. Please restart registration.",
                 });
+
+                return;
+            }
+
+            /*
+             * Verify that this callback belongs to the OAuth
+             * request we originally created.
+             */
+            const expectedState = sessionStorage.getItem(
+                "discord_register_state"
+            );
+
+            if (
+                !returnedState ||
+                !expectedState ||
+                returnedState !== expectedState
+            ) {
+                sessionStorage.removeItem(
+                    "discord_register_state"
+                );
+
+                setCallbackState({
+                    status: "error",
+                    message:
+                        "Discord registration could not be verified. Please try again.",
+                });
+
                 return;
             }
 
@@ -150,26 +215,31 @@ export default function DiscordCallbackPage() {
             });
 
             try {
-                const registrationSession =
+                const response =
                     await exchangeDiscordCode(discordCode);
 
                 if (cancelled) {
                     return;
                 }
 
-                // const params = new URLSearchParams({
-                //     session:
-                //         registrationSession.registration_code,
-                // });
-                //
-                console.log(registrationSession);
+                /*
+                 * The OAuth flow completed successfully,
+                 * so this state value is no longer needed.
+                 */
+                sessionStorage.removeItem(
+                    "discord_register_state"
+                );
 
                 navigate(
-                    `${PATHS.AUTH}/register`,
-                    {
-                        replace: true,
-                    }
-                );
+                     `${PATHS.AUTH}/register/${response.registration_token}`,
+                     {
+                         replace: true,
+                         state: {
+                             discordTempToken:
+                                 response.registration_token,
+                         },
+                     }
+                 );
             } catch (error: unknown) {
                 if (cancelled) {
                     return;
@@ -197,7 +267,14 @@ export default function DiscordCallbackPage() {
         return () => {
             cancelled = true;
         };
-    }, [discordCode, navigate]);
+    }, [
+        discordCode,
+        returnedState,
+        discordError,
+        discordErrorDescription,
+        navigate,
+    ]);
+
 
     return (
         <main className="discord-callback">
@@ -216,8 +293,9 @@ export default function DiscordCallbackPage() {
                         </h1>
 
                         <p className="discord-callback__description">
-                            We are preparing your registration
-                            details. This should only take a moment.
+                            We are verifying your Discord
+                            membership and preparing your
+                            registration.
                         </p>
 
                         <div
@@ -229,7 +307,9 @@ export default function DiscordCallbackPage() {
                                 aria-hidden="true"
                             />
 
-                            <span>Creating registration session</span>
+                            <span>
+                                Verifying Discord account
+                            </span>
                         </div>
                     </>
                 ) : (

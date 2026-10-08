@@ -16,7 +16,7 @@ export const router = createBrowserRouter([
                 element: <Outlet />,
                 children: [
                     { path: "login", element: <LoginPage /> },
-                    { path: "register", element: <DiscordRegisterPage /> },
+                    { path: "register/:discordTempToken", element: <DiscordRegisterPage /> },
                     {
                         path: "discord-callback",
                         element: <DiscordCallbackPage />
